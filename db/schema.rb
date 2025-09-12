@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2025_09_12_002432) do
+ActiveRecord::Schema[8.0].define(version: 2025_09_12_020446) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -23,6 +23,20 @@ ActiveRecord::Schema[8.0].define(version: 2025_09_12_002432) do
     t.datetime "updated_at", null: false
     t.index ["edition_url"], name: "index_editions_on_edition_url", unique: true
     t.index ["published_at"], name: "index_editions_on_published_at"
+  end
+
+  create_table "episodes", force: :cascade do |t|
+    t.bigint "edition_id", null: false
+    t.string "title", null: false
+    t.text "caption", default: ""
+    t.text "intro", default: ""
+    t.text "script", default: ""
+    t.text "finish", default: ""
+    t.string "audio_path"
+    t.datetime "published_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["edition_id"], name: "index_episodes_on_edition_id"
   end
 
   create_table "items", force: :cascade do |t|
@@ -42,5 +56,6 @@ ActiveRecord::Schema[8.0].define(version: 2025_09_12_002432) do
     t.index ["section_position"], name: "index_items_on_section_position"
   end
 
+  add_foreign_key "episodes", "editions"
   add_foreign_key "items", "editions"
 end
