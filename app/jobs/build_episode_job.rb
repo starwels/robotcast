@@ -35,7 +35,7 @@ class BuildEpisodeJob < ApplicationJob
       tts = Ai::TextToSpeech.new(
         model:        tts_model,
         episode_date: ed.published_at,
-        voice_map:    { "Eida" => "coral", "Alan" => "verse" }
+        voice_map:    { "Ada" => "coral", "Alan" => "verse" }
       )
 
       files = tts.synthesize(

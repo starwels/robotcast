@@ -4,6 +4,7 @@ require "openai"
 require "fileutils"
 require "securerandom"
 require "base64"
+require "open3"
 
 module Ai
   class TextToSpeech
@@ -12,46 +13,49 @@ module Ai
     # model:       modelo TTS (ex.: "gpt-4o-mini-tts")
     # format:      "mp3" ou "wav"
     # out_dir:     pasta base; cria subpasta YYYY-MM-DD conforme episode_date
-    # voice_map:   { "Eida" => "alloy", "Túrin" => "verse" } (padrão)
+    # voice_map:   { "Ada" => "alloy", "Túrin" => "verse" } (padrão)
     # language:    "pt-BR" (alguns SDKs ignoram; ok)
     # episode_date: Date/Time p/ nome da subpasta
+    # speed:       float (velocidade de fala do TTS, se suportado)
     # client:      OpenAI::Client (opcional)
     def initialize(model: DEFAULT_MODEL, format: "wav",
                    out_dir: "tmp/robotcast/tts",
                    voice_map: nil, language: "pt-BR",
                    episode_date: nil,
+                   speed: 0.85,
                    client: nil)
       @model     = model
       @format    = format
       @language  = language
-      @voice_map = voice_map || { "Eida" => "alloy", "Túrin" => "verse" }
+      @voice_map = voice_map || { "Ada" => "alloy", "Túrin" => "verse" }
       @client    = client || OpenAI::Client.new
+      @speed     = speed
 
       date_folder = (episode_date || Date.today).to_date.strftime("%Y-%m-%d")
       @out_dir    = File.join(out_dir, date_folder)
       FileUtils.mkdir_p(@out_dir)
     end
 
-    # dialog:  [{speaker:"Eida"|"Túrin"|..., text:"..."}, ...]
-    # intro:   String (será falado por "Eida" no início; prefixos de fala são removidos)
-    # finish:  String (será falado por "Eida" no final; prefixos de fala são removidos)
+    # dialog:  [{speaker:"Ada"|"Túrin"|..., text:"..."}, ...]
+    # intro:   String (será falado por "Ada" no início; prefixos de fala são removidos)
+    # finish:  String (será falado por "Ada" no final; prefixos de fala são removidos)
     # basename: prefixo dos arquivos gerados
     #
-    # return: [{speaker:, text:, path:}, ...]
+    # return: [{speaker:, text:, path:}, ...] (path aponta para o WAV normalizado)
     def synthesize(dialog:, intro: nil, finish: nil,
                    basename: "robotcast-#{Time.now.strftime('%Y%m%d-%H%M%S')}")
       raise ArgumentError, "dialog must be a non-empty Array" unless dialog.is_a?(Array) && dialog.any?
 
-      # Sequência final: intro (Eida, sem "Eida:/Túrin:" no texto) + falas do roteiro + finish (Eida)
+      # Sequência final: intro (Ada) + falas + finish (Ada)
       assembled = []
       if intro.to_s.strip.present?
         cleaned_intro = strip_speaker_prefixes(intro.to_s.strip)
-        assembled << { speaker: "Eida", text: cleaned_intro } unless cleaned_intro.empty?
+        assembled << { speaker: "Ada", text: cleaned_intro } unless cleaned_intro.empty?
       end
       assembled.concat(dialog)
       if finish.to_s.strip.present?
         cleaned_finish = strip_speaker_prefixes(finish.to_s.strip)
-        assembled << { speaker: "Eida", text: cleaned_finish } unless cleaned_finish.empty?
+        assembled << { speaker: "Ada", text: cleaned_finish } unless cleaned_finish.empty?
       end
 
       idx = 0
@@ -69,12 +73,18 @@ module Ai
           idx += 1
           label = "%03d" % idx
           part  = chunks.size > 1 ? "-p%02d" % (part_i + 1) : ""
-          fname = "#{basename}-#{slugify(speaker)}-#{label}#{part}.#{@format}"
-          path  = File.join(@out_dir, fname)
+          raw_name = "#{basename}-#{slugify(speaker)}-#{label}#{part}.#{@format}"
+          raw_path = File.join(@out_dir, raw_name)
 
-          synth_chunk!(voice: voice, text: chunk, path: path)
+          # 1) gera o arquivo bruto do TTS
+          synth_chunk!(voice: voice, text: chunk, path: raw_path)
 
-          outputs << { speaker: speaker, text: chunk, path: path }
+          # 2) normaliza e força formato consistente (WAV mono 48k, s16)
+          final_path = raw_path.sub(/(\.wav|\.mp3)\z/i, ".final.wav")
+          # Mono = true -> alvo -19 LUFS; se mudar para stereo, recomendo -16 LUFS
+          normalize_to_lufs!(raw_path, final_path, lufs: -19.0, tp: -1.5, mono: true)
+
+          outputs << { speaker: speaker, text: chunk, path: final_path }
         end
       end
 
@@ -83,11 +93,10 @@ module Ai
 
     private
 
-    # Remove prefixos de fala no começo da string (Eida:, Túrin:, variações)
+    # Remove prefixos de fala no começo da string (Ada:, Túrin:, variações)
     def strip_speaker_prefixes(text)
       t = text.to_s.dup
-      # Remove qualquer "Eida:" ou "Túrin:" (ou "Turin:") no início e também após quebras de linha
-      t.gsub!(/(^|\n)\s*(Eida|T[úu]rin)\s*:\s*/i, "\\1")
+      t.gsub!(/(^|\n)\s*(Ada|T[úu]rin)\s*:\s*/i, "\\1")
       t.strip
     end
 
@@ -95,18 +104,12 @@ module Ai
       speech        = @client.audio.speech
       attempts      = 0
       instructions_ = <<~INST
-        Afeto/personalidade: Um guia alegre.
-        Tom: Amigável, claro e tranquilizador, criando uma atmosfera calma que faz o ouvinte se sentir confiante e confortável.
-        Pronúncia: Clara, articulada e estável, garantindo que cada instrução seja facilmente compreendida, mantendo um fluxo natural e de conversa.
-        Pausa: Pausas breves e intencionais após informações-chave, permitindo que o ouvinte processe e acompanhe.
-        Emoção: Acolhedora e de apoio, transmitindo empatia e cuidado, garantindo que o ouvinte se sinta guiado e seguro ao longo da jornada.
-        Idioma: Português (Brasil).
-        SEMPRE que houver a marcação [[en]]...[[/en]], pronuncie esse trecho em INGLÊS NATIVO.
-        Exemplo: [[en]]OpenAI[[/en]] DEVE soar como "Open A.I." em inglês, nunca em português.
-        Regras de áudio:
-        - Todo áudio deve ser entregue normalizado em -19 LUFS Integrated (se mono) ou -16 LUFS (se estéreo).
-        - True Peak máximo: -1 dBTP.
-        - O volume deve ser consistente em todos os trechos (intro, corpo, encerramento).
+        Affect/Personality: A cheerful guide.
+        Tone: Friendly, clear, and reassuring, creating a calm atmosphere that makes the listener feel confident and comfortable.
+        Pronunciation: Clear, articulate, and stable, ensuring every instruction is easy to understand while keeping a natural conversational flow.
+        Pauses: Short, intentional pauses after key information, allowing the listener to process and follow along.
+        Emotion: Warm and supportive, conveying empathy and care, making the listener feel guided and safe throughout the journey.
+        Language: English.
       INST
 
       begin
@@ -117,7 +120,7 @@ module Ai
               voice:        voice,
               input:        text,
               format:       @format,
-              language:     @language,
+              speed:        @speed,
               instructions: instructions_
             )
           else
@@ -126,7 +129,7 @@ module Ai
               voice:        voice,
               input:        text,
               format:       @format,
-              language:     @language,
+              speed:        @speed,
               instructions: instructions_
             )
           end
@@ -142,21 +145,17 @@ module Ai
     end
 
     def write_audio_file(resp, path)
-      # 0) IO-like (StringIO, File, Tempfile)
       if resp.respond_to?(:read)
         resp.rewind if resp.respond_to?(:rewind)
         return File.binwrite(path, resp.read)
       end
 
-      # 1) String binária direta
       return File.binwrite(path, resp) if resp.is_a?(String)
 
-      # 2) Objeto HTTP com #body
       if resp.respond_to?(:body)
         return File.binwrite(path, resp.body)
       end
 
-      # 3) Hash / to_h (base64 ou blob)
       h = resp.is_a?(Hash) ? resp : (resp.respond_to?(:to_h) ? (resp.to_h rescue nil) : nil)
       if h
         b64 = h["data"] || h[:data] ||
@@ -170,7 +169,6 @@ module Ai
         raise "TTS: formato inesperado (keys=#{h.keys.inspect})"
       end
 
-      # 4) Fallback genérico
       File.binwrite(path, resp.to_s)
     end
 
@@ -196,6 +194,40 @@ module Ai
 
     def slugify(str)
       str.downcase.gsub(/[^\p{Alnum}]+/u, "-").gsub(/^-+|-+$/, "")
+    end
+
+    # --- Normalização por LUFS por chunk ---
+    # Saída final: WAV mono (ou estéreo se mono=false), 48kHz, s16, alvo LUFS e TP
+    def normalize_to_lufs!(in_path, out_path, lufs:, tp:, mono: true)
+      # Cadeia: decodifica -> formata -> loudnorm -> limiter suave -> micro-fades
+      af = [
+        "aformat=sample_fmts=fltp:channel_layouts=#{mono ? 'mono' : 'stereo'}",
+        "aresample=48000",
+        "loudnorm=I=#{lufs}:LRA=11:TP=#{tp}:linear=true:print_format=summary",
+        "alimiter=limit=0.98",
+        "afade=t=in:st=0:d=0.03",
+        "areverse,afade=t=in:st=0:d=0.03,areverse"
+      ].join(",")
+
+      cmd = [
+        "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+        "-i", in_path,
+        "-map", "0:a:0",
+        "-af", af,
+        "-ac", (mono ? "1" : "2"),
+        "-ar", "48000",
+        "-sample_fmt", "s16",
+        "-c:a", "pcm_s16le",
+        out_path
+      ]
+      run_ffmpeg!(cmd)
+      out_path
+    end
+
+    def run_ffmpeg!(cmd)
+      stdout, stderr, status = Open3.capture3(*cmd)
+      raise "ffmpeg failed (#{status.exitstatus}): #{cmd.join(' ')}\n#{stderr}" unless status.success?
+      stdout
     end
   end
 end

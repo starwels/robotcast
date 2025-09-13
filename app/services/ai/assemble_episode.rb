@@ -78,8 +78,8 @@ module Ai
              "ffmpeg", "-y",
              "-f", "lavfi",
              "-t", seconds.to_s,
-             "-i", "anullsrc=r=44100:cl=stereo",
-             "-ar", "44100", "-ac", "2",
+             "-i", "anullsrc=r=44100:cl=mono",
+             "-ar", "48000", "-ac", "1",
              path
            ])
       path
@@ -112,9 +112,7 @@ module Ai
       per_part_af = [
         "afade=t=in:st=0:d=0.01",
         "areverse,afade=t=in:st=0:d=0.01,areverse",
-        "highpass=f=60,lowpass=f=16000",
-        "aformat=sample_fmts=s16:sample_rates=44100:channel_layouts=stereo",
-        "alimiter=limit=0.98"
+        "aformat=sample_fmts=s16:sample_rates=48000:channel_layouts=mono"
       ].join(",")
 
       # Reencode de cada parte (inclui os WAVs de silêncio)
@@ -123,7 +121,6 @@ module Ai
         cmd = [
           "ffmpeg", "-y",
           "-i", p,
-          "-ar", "44100", "-ac", "2",
           "-af", per_part_af
         ]
         cmd += ["-b:a", "#{bitrate_k}k"] if @out_format == "mp3"
@@ -145,9 +142,8 @@ module Ai
 
       # Master final: normalização de loudness e limiter
       master_filters = [
-        "loudnorm=I=-16:TP=-1.5:LRA=11:print_format=summary",
-        "aformat=sample_fmts=s16:sample_rates=44100:channel_layouts=stereo",
-        "alimiter=limit=0.98"
+        "aformat=sample_fmts=s16:sample_rates=48000:channel_layouts=mono",
+        "alimiter=limit=0.89" # ~ -1.0 dBTP; não mexe no ganho se já estiver ok
       ].join(",")
 
       final_tmp  = File.join(tmp_dir, "mastered.#{@out_format}")
