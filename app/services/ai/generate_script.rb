@@ -58,7 +58,6 @@ module Ai
             { role: "user",   content: prompt }
           ],
           max_output_tokens: 14000,
-          reasoning: { effort: "low" }
         )
       end
 
@@ -118,7 +117,9 @@ module Ai
         Goal:
         - Capture the listener right at the introduction with a strong hook (question, fun fact, or narrated scene).
         - Cover ALL the news and ALL the provided bullets (do not skip topics).
-        - Target length: 2,000–2,400 words (NO LESS than 1,900), with natural radio/podcast rhythm.
+        - Target length: 2,000–2,400 words (NO LESS than 1,900).
+        - If the draft is below 1,900 words, CONTINUE writing until the target length is reached.
+        - Always expand with extra context, comparisons, mini-stories, and conversational asides to naturally hit the word count.
         - Two voices:
           * Ada: casual, clear, and confident (not overly formal).
           * Alan: casual with light humor (subtle, not exaggerated).
@@ -127,15 +128,14 @@ module Ai
         Mandatory structure:
           1) "Title:" — single line with the episode title.
           2) "Summary:" — a short paragraph (no links).
-          3) "Greeting:" — 1 line, ONLY "Ada:" (no links), with presenter intro, greeting, and teaser of the episode.
-          4) "Body:" — all the rest as "Ada:" or "Alan:" lines, one line per speech.
+          3) "Greeting:" — 1 line, ONLY "Ada:" (no links), with presenter intro, greeting, teaser of the episode, and explicit presentation of the hosts as technology experts (e.g., "I’m Ada, here with Alan, and together we bring expert analysis of today’s tech news").          4) "Body:" — all the rest as "Ada:" or "Alan:" lines, one line per speech.
           5) "Closing:" — 1 to 2 lines, ONLY "Ada:", with thanks/CTA (no links).
 
         Factuality rules (MANDATORY):
         - You can ONLY use:
           (a) the BULLETS I provide and
           (b) excerpts copied from the sources (if I also provide them in the prompt) OR excerpts retrieved by a web_search tool call.
-        - If you need context from the URL, CALL the web_search tool. Restrict to the allowed domains. Do not use other sites.
+        - If you need context from the URL, CALL the web_search tool. Restrict to the allowed domains that I am passing below. Do not use other sites.
         - Use ONLY information in the bullets, provided excerpts, or retrieved excerpts. Do not extrapolate.
         - DO NOT invent, assume, or alter names, numbers, or conditions.
         - DO NOT use qualifiers not in the bullets/excerpts, like: “alleged”, “seems”, “maybe”, “likely”, “rumors”, etc.
@@ -146,11 +146,14 @@ module Ai
         - Each bullet must be transformed into AT LEAST three lines.
         - Each bullet must be treated separately, without mixing different bullets into the same line.
         - Each bullet must have a short introduction (1 sentence) before the main information, to give context to the listener.
-        - Produce at least 7–9 lines per news item and 2–3 transition lines between stories.
+        - Produce at least 8–10 lines per news item and 2–3 transition lines between stories.
 
         Style:
         - Natural radio/podcast language, concise, no unnecessary jargon.
         - Do not use long direct quotes. Rewrite the factual content in your own words.
+
+        VERY IMPORTANT: Output must be between 2,000 and 2,400 words.
+        Count your words and, if under target, keep expanding before ending.
       SYS
     end
 
