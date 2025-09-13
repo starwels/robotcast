@@ -23,7 +23,7 @@ module Ai
     # {
     #   edition_url:, published_at:,
     #   title:, caption:, intro:, finish:, script_text:,
-    #   dialog: [ {speaker:"Eida", text:"..."}, {speaker:"Túrin", text:"..."} ],
+    #   dialog: [ {speaker:"Eida", text:"..."}, {speaker:"Alan", text:"..."} ],
     #   raw:
     # }
     def call(items:, edition: nil)
@@ -44,8 +44,7 @@ module Ai
         ],
         tool_choice: "auto",
         include: ["web_search_call.action.sources"],  # opcional: retorna fontes usadas
-        max_output_tokens: 8000,
-        reasoning: { effort: "low" }
+        max_output_tokens: 10000,
       )
 
       puts "##########################"
@@ -60,7 +59,7 @@ module Ai
             { role: "system", content: system_instructions_ptbr },
             { role: "user",   content: prompt }
           ],
-          max_output_tokens: 12000,
+          max_output_tokens: 14000,
           reasoning: { effort: "low" }
         )
       end
@@ -94,7 +93,7 @@ module Ai
       finish       = finish_text
 
       # --- Dialog principal do corpo ---
-      body_dialog = extract_dialog_lines(script_text) # Eida/Túrin (corpo)
+      body_dialog = extract_dialog_lines(script_text) # Eida/Alan (corpo)
 
       # --- Converte Saudação/Encerramento em dialog (Eida) e monta roteiro completo ---
       intro_dialog  = parse_eida_block_to_dialog(intro_block)
@@ -118,22 +117,22 @@ module Ai
 
     def system_instructions_ptbr
       <<~SYS
-        Você é roteirista do podcast "Robotcast" em português do Brasil.
+        Você é roteirista do podcast "Robotcast" em português do Brasil que lança episódios diariamente.
 
         Objetivo:
         - Capturar o ouvinte já na introdução com um gancho forte (pergunta, dado curioso ou cena narrada).
         - Cobrir TODAS as notícias e TODOS os bullets fornecidos (sem pular tópicos).
-        - Duração alvo: ~10 a 12 minutos (2000–2400 palavras), ritmo natural de rádio/podcast.
+        - Duração alvo: 2.000–2.400 palavras (NÃO MENOS QUE 1.900), com ritmo natural de rádio/podcast.
         - Duas vozes:
           * Eida: casual, clara e confiante (sem formalidade excessiva).
-          * Túrin: casual com humor leve (sutil, nada exagerado).
+          * Alan: casual com humor leve (sutil, nada exagerado).
         - Finalizar com um resumo inspirador e um CTA (ex: “siga o podcast”, “compartilhe com amigos”).
 
         Estrutura obrigatória:
           1) "Título:" — linha única com o título do episódio.
           2) "Resumo:" — um parágrafo curto (sem links).
-          3) "Saudação:" — 1 a 2 falas, APENAS "Eida:" (sem links), com saudação aos ouvintes e teaser do episódio.
-          4) Corpo — todo o restante em falas "Eida:" ou "Túrin:", uma fala por linha.
+          3) "Saudação:" — 1 fala, APENAS "Eida:" (sem links), com apresentação dos apresentadores, saudação aos ouvintes e teaser do episódio.
+          4) Corpo — todo o restante em falas "Eida:" ou "Alan:", uma fala por linha.
           5) "Encerramento:" — 1 a 2 falas, APENAS "Eida:", com agradecimento/CTA (sem links).
 
         Regras de factualidade (OBRIGATÓRIO):
@@ -146,8 +145,13 @@ module Ai
         - NÃO use qualificadores não previstos nos bullets/trechos, como: “suposto”, “parece”, “talvez”, “provável”, “rumores” etc.
         - Não cite fontes nominalmente no texto (o app cuidará dos links no caption). Não inclua URLs no roteiro.
 
+        Marcação obrigatória:
+        - TODAS as palavras, nomes próprios, siglas e marcas em inglês DEVEM ser envolvidas por [[en]] e [[/en]].
+          Exemplo: [[en]]OpenAI[[/en]], [[en]]Apple Watch[[/en]], [[en]]Microsoft Teams[[/en]], [[en]]Robotcast[[/en]], [[en]]xAI[[/en]].
+        - Robotcast e xAI devem ser consideradas palavras em inglês.
+
         Formatação:
-        - Após o "Resumo:", não escreva linhas sem "Eida:" ou "Túrin:" no início, exceto os marcadores literais "Saudação:" e "Encerramento:".
+        - Após o "Resumo:", não escreva linhas sem "Eida:" ou "Alan:" no início, exceto os marcadores literais "Saudação:" e "Encerramento:".
         - Cada bullet deve ser transformado em PELO MENOS três falas.
         - Cada bullet deve ser tratado separadamente, sem misturar conteúdos de bullets diferentes na mesma fala.
         - Cada bullet deve ter uma introdução curta (1 frase) antes de apresentar a informação principal, para dar contexto ao ouvinte.
@@ -201,7 +205,7 @@ module Ai
       lines << "Eida: ..."
       lines << "Corpo:"
       lines << "Eida: ..."
-      lines << "Túrin: ..."
+      lines << "Alan: ..."
       lines << "..."
       lines << "Encerramento:"
       lines << "Eida: ..."
@@ -262,17 +266,16 @@ module Ai
           next
         elsif line.match?(/\Aencerramento\b\s*:?\s*\z/i)
           mode = :closing
-          mode = :closing
           next
         end
 
         is_eida  = line.start_with?("Eida:")
-        is_turin = line.start_with?("Túrin:") || line.start_with?("Turin:")
+        is_turin = line.start_with?("Alan:") || line.start_with?("Turin:")
         next unless is_eida || is_turin
 
-        speaker = is_eida ? "Eida" : "Túrin"
+        speaker = is_eida ? "Eida" : "Alan"
         text = line.sub(/^Eida:\s*/i, "")
-        text = text.sub(/^T[úu]rin:\s*/i, "")
+        text = text.sub(/^Alan:\s*/i, "")
         text = guard_words(text.to_s.strip)
         next if text.empty?
 
@@ -295,7 +298,7 @@ module Ai
     end
 
     # Converte um bloco de falas para dialog [{speaker:"Eida", text: "..."}]
-    # Mantém "somente Eida" — qualquer "Túrin:" é ignorado.
+    # Mantém "somente Eida" — qualquer "Alan:" é ignorado.
     def parse_eida_block_to_dialog(block_text)
       out = []
       block_text.to_s.each_line do |raw|
@@ -340,7 +343,7 @@ module Ai
 
     # Guard rail: toda ocorrência de "OpenAI" vira "Open AI"
     def guard_words(text)
-      text.to_s.gsub(/\bopenai\b/i, "Open AI")
+      text.to_s.dup
     end
 
     # Remove URLs e marcadores — útil para fala/intro/finish
@@ -359,9 +362,9 @@ module Ai
         Array(resp.output).each do |o|
           fr = if o.respond_to?(:finish_reason)
                  o.finish_reason
-               elsif o.respond_to?(:to_h)
+          elsif o.respond_to?(:to_h)
                  (o.to_h[:finish_reason] rescue nil)
-               end
+          end
           return true if fr.to_s == "length"
         end
       end
@@ -388,9 +391,9 @@ module Ai
     def source_excerpt_for(item, max_chars: 1400)
       raw = if item.respond_to?(:source_excerpt)
               item.source_excerpt
-            else
+      else
               item[:source_excerpt]
-            end
+      end
       return nil if raw.nil?
       s = raw.to_s.strip
       return nil if s.empty?

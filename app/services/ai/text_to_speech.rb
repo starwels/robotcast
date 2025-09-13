@@ -63,7 +63,7 @@ module Ai
         next if speaker.empty? || text.empty?
 
         voice  = pick_voice_for(speaker)
-        chunks = chunk_text(text, max_chars: 1000)
+        chunks = chunk_text(text, max_chars: 4000)
 
         chunks.each_with_index do |chunk, part_i|
           idx += 1
@@ -73,6 +73,7 @@ module Ai
           path  = File.join(@out_dir, fname)
 
           synth_chunk!(voice: voice, text: chunk, path: path)
+
           outputs << { speaker: speaker, text: chunk, path: path }
         end
       end
@@ -100,8 +101,12 @@ module Ai
         Pausa: Pausas breves e intencionais após informações-chave, permitindo que o ouvinte processe e acompanhe.
         Emoção: Acolhedora e de apoio, transmitindo empatia e cuidado, garantindo que o ouvinte se sinta guiado e seguro ao longo da jornada.
         Idioma: Português (Brasil).
-        Sempre que aparecer "OpenAI", pronuncie como em inglês ("Open A.I.").
-        Não traduza ou adapte marcas, nomes ou siglas para português.
+        SEMPRE que houver a marcação [[en]]...[[/en]], pronuncie esse trecho em INGLÊS NATIVO.
+        Exemplo: [[en]]OpenAI[[/en]] DEVE soar como "Open A.I." em inglês, nunca em português.
+        Regras de áudio:
+        - Todo áudio deve ser entregue normalizado em -19 LUFS Integrated (se mono) ou -16 LUFS (se estéreo).
+        - True Peak máximo: -1 dBTP.
+        - O volume deve ser consistente em todos os trechos (intro, corpo, encerramento).
       INST
 
       begin

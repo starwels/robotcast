@@ -8,19 +8,20 @@ class BuildEpisodeJob < ApplicationJob
   # - assemble_bitrate_k: bitrate do mp3 final
   # - gap_seconds: silêncio entre falas (segundos)
   def perform(edition_id: nil, tts_model: "gpt-4o-mini-tts", assemble_bitrate_k: 192, gap_seconds: 0.5)
-    Rails.logger.info("[Robotcast] BuildEpisodeJob start edition_id=#{edition_id.inspect}")
+    Rails.logger.info("[Robotcast] BuildEpisodeJob start")
 
     ActiveRecord::Base.transaction do
+      Rails.logger.info("[Robotcast] Fetching or finding Edition and Items")
       ed = edition_id ? Edition.find(edition_id) : fetch_and_persist_latest_edition!(limit: 50)
       raise "Edition not found" unless ed
 
       items = ed.items.order(:section_position)
       raise "Edition has no items" if items.empty?
 
-      # 1) Gera o roteiro cobrindo TODAS as notícias/bullets
+      Rails.logger.info("[Robotcast] Generating Script")
       script = Ai::GenerateScript.new.call(items: items, edition: ed)
-      
-      # 2) Persiste/atualiza o episódio (fase texto)
+
+      Rails.logger.info("[Robotcast] Saving first part of Episode")
       episode = Episode.find_or_initialize_by(edition_id: ed.id)
       episode.title        = script[:title]
       episode.script       = script[:script_text]
@@ -30,11 +31,11 @@ class BuildEpisodeJob < ApplicationJob
       episode.published_at = ed.published_at
       episode.save!
 
-      # 3) TTS (fala inicial = caption pela Eida + diálogo completo)
+      Rails.logger.info("[Robotcast] Starting TTS")
       tts = Ai::TextToSpeech.new(
         model:        tts_model,
         episode_date: ed.published_at,
-        voice_map:    { "Eida" => "alloy", "Túrin" => "verse" }
+        voice_map:    { "Eida" => "coral", "Alan" => "verse" }
       )
 
       files = tts.synthesize(
@@ -43,7 +44,7 @@ class BuildEpisodeJob < ApplicationJob
       )
       raise "No TTS files generated" if files.blank?
 
-      # 4) Montagem final
+      Rails.logger.info("[Robotcast] Starting Assembler")
       assembler = Ai::AssembleEpisode.new(
         out_format:   "mp3",
         episode_date: ed.published_at
@@ -57,7 +58,7 @@ class BuildEpisodeJob < ApplicationJob
         bitrate_k:   assemble_bitrate_k
       )
 
-      # 5) Atualiza episódio com o caminho do áudio
+      Rails.logger.info("[Robotcast] Saving audio path")
       episode.update!(audio_path: result[:out_path])
 
       Rails.logger.info("[Robotcast] BuildEpisodeJob done edition=#{ed.id} episode=#{episode.id} audio=#{episode.audio_path} duration=#{result[:duration_s]}s")
