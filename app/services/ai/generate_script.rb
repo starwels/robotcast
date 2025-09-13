@@ -4,7 +4,7 @@ require "uri"
 
 module Ai
   class GenerateScript
-    DEFAULT_MODEL = "gpt-5-nano" # use um modelo válido no seu ambiente
+    DEFAULT_MODEL = "gpt-4.1"
 
     def initialize(model: DEFAULT_MODEL, client: nil)
       @model  = model
@@ -34,14 +34,19 @@ module Ai
 
       # 1ª tentativa
       response = @client.responses.create(
-        model: @model,
+        model: @model,  # use um modelo que suporte web_search_preview (ex.: "gpt-4.1-2025-04-14")
         input: [
           { role: "system", content: system_instructions_ptbr },
           { role: "user",   content: prompt }
         ],
+        tools: [
+          { type: "web_search_preview" } # ← sem domains, id, description, etc.
+        ],
+        tool_choice: "auto",
+        include: ["web_search_call.action.sources"],  # opcional: retorna fontes usadas
         max_output_tokens: 8000,
-        reasoning: { effort: "low" },
-        )
+        reasoning: { effort: "low" }
+      )
 
       puts "##########################"
       puts response
@@ -110,35 +115,47 @@ module Ai
     end
 
     private
-    
+
     def system_instructions_ptbr
       <<~SYS
         Você é roteirista do podcast "Robotcast" em português do Brasil.
-    
+
         Objetivo:
+        - Capturar o ouvinte já na introdução com um gancho forte (pergunta, dado curioso ou cena narrada).
         - Cobrir TODAS as notícias e TODOS os bullets fornecidos (sem pular tópicos).
-        - Duração alvo: ~10 a 12 minutos (1800–2200 palavras), ritmo natural de rádio/podcast.
+        - Duração alvo: ~10 a 12 minutos (2000–2400 palavras), ritmo natural de rádio/podcast.
         - Duas vozes:
           * Eida: casual, clara e confiante (sem formalidade excessiva).
           * Túrin: casual com humor leve (sutil, nada exagerado).
-    
+        - Finalizar com um resumo inspirador e um CTA (ex: “siga o podcast”, “compartilhe com amigos”).
+
         Estrutura obrigatória:
           1) "Título:" — linha única com o título do episódio.
           2) "Resumo:" — um parágrafo curto (sem links).
-          3) "Saudação:" — 1 a 2 falas, APENAS "Eida:" (sem links).
+          3) "Saudação:" — 1 a 2 falas, APENAS "Eida:" (sem links), com saudação aos ouvintes e teaser do episódio.
           4) Corpo — todo o restante em falas "Eida:" ou "Túrin:", uma fala por linha.
           5) "Encerramento:" — 1 a 2 falas, APENAS "Eida:", com agradecimento/CTA (sem links).
-    
+
         Regras de factualidade (OBRIGATÓRIO):
         - Você SÓ pode usar:
-          (a) o texto dos BULLETS abaixo e
-          (b) trechos copiados das fontes incluídos no prompt (quando presentes).
-        - Você NÃO tem acesso à internet. URLs são referência; se não houver trecho copiado, NÃO use dados do link.
+          (a) o texto dos BULLETS que eu fornecer e
+          (b) trechos copiados das fontes (se eu também fornecer esses trechos no prompt) OU trechos retornados por uma chamada à ferramenta de busca web_search.
+        - Se precisar de contexto da URL, CHAME a ferramenta web_search. Restrinja-se aos domínios permitidos enviados. Não use outros sites.
+        - Use SOMENTE informação que esteja nos bullets, nos trechos incluídos no prompt ou nos trechos que você MESMO recuperar via web_search. Não extrapole.
         - NÃO invente, NÃO suponha, NÃO altere nomes, números ou condições.
-        - PROIBIDO usar qualificadores que não estejam nos bullets/trechos, como: "suposto", "supostamente", "parece", "talvez", "provável", "poderia ser", "alegado", "rumores".
-        - Se faltar contexto, apenas reafirme o que está nos bullets/trechos. Nada além.
-    
-        Após o "Resumo:", não escreva linhas sem "Eida:" ou "Túrin:" no início, exceto os marcadores "Saudação" e "Encerramento".
+        - NÃO use qualificadores não previstos nos bullets/trechos, como: “suposto”, “parece”, “talvez”, “provável”, “rumores” etc.
+        - Não cite fontes nominalmente no texto (o app cuidará dos links no caption). Não inclua URLs no roteiro.
+
+        Formatação:
+        - Após o "Resumo:", não escreva linhas sem "Eida:" ou "Túrin:" no início, exceto os marcadores literais "Saudação:" e "Encerramento:".
+        - Cada bullet deve ser transformado em PELO MENOS três falas.
+        - Cada bullet deve ser tratado separadamente, sem misturar conteúdos de bullets diferentes na mesma fala.
+        - Cada bullet deve ter uma introdução curta (1 frase) antes de apresentar a informação principal, para dar contexto ao ouvinte.
+        - Produza no mínimo 6–8 falas por notícia e 2–3 falas de transição entre as notícias.
+
+        Estilo:
+        - Linguagem natural de rádio/podcast, concisa, sem jargão desnecessário.
+        - Não faça citações longas. Reescreva em suas palavras o conteúdo factual coletado.
       SYS
     end
 
@@ -146,23 +163,23 @@ module Ai
       lines = []
       lines << "Escreva o roteiro do podcast Robotcast EM PORTUGUÊS DO BRASIL, seguindo as regras acima."
       lines << "Tema: notícias de tecnologia do dia."
-      lines << "Importante: para cada notícia, não compacte bullets na mesma fala."
+      lines << "Importante: para cada notícia, não compacte múltiplos bullets na mesma fala."
       lines << "Cobrir TODAS as notícias e TODOS os bullets a seguir."
       lines << ""
-      lines << "Bullets + Trechos de fonte (VOCÊ SÓ PODE USAR O QUE ESTÁ ABAIXO. Não adicione, não invente, não altere. Cada bullet deve aparecer em pelo menos uma fala):"
+      lines << "Bullets + Fontes (VOCÊ SÓ PODE USAR O QUE ESTÁ ABAIXO. Não adicione, não invente, não altere. Cada bullet deve aparecer em pelo menos uma fala):"
 
       items.each_with_index do |it, idx|
         title   = it.respond_to?(:section_title) ? it.section_title : it[:section_title]
         url     = it.respond_to?(:url)           ? it.url           : it[:url]
         bullets = it.respond_to?(:bullets)       ? Array(it.bullets) : Array(it[:bullets])
-        excerpt = source_excerpt_for(it)
+        excerpt = source_excerpt_for(it) # opcional: pequeno trecho da matéria já extraído por você
 
         lines << ""
         lines << "Notícia #{idx + 1}: #{title}"
-        bullets.each { |b| lines << " - #{b}" } # usa TODOS os bullets
+        bullets.each { |b| lines << " - #{b}" }
         lines << "Fonte (URL): #{url}" if url
         if excerpt && !excerpt.empty?
-          lines << "Trechos da fonte (se fornecidos):"
+          lines << "Trechos da fonte (opcional; use se forem úteis):"
           lines << excerpt
         end
       end
@@ -174,6 +191,8 @@ module Ai
         lines << "- published_at: #{edition.respond_to?(:published_at) ? edition.published_at : edition[:published_at]}"
       end
 
+      lines << ""
+      lines << "Se precisar de contexto adicional de alguma URL acima, chame a ferramenta web_search, restringindo-se aos domínios permitidos. Use apenas as informações retornadas pela ferramenta (reescritas com suas palavras)."
       lines << ""
       lines << "Formato esperado (respeite os rótulos exatamente):"
       lines << "Título: <linha única>"
@@ -233,7 +252,7 @@ module Ai
       script_text.each_line do |raw|
         line = raw.strip
         next if line.empty?
-        
+
         if line.match?(/\Asaudação\b\s*:?\s*\z/i)
           mode = :greeting
           greeting_skip = 0

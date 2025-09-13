@@ -7,7 +7,7 @@ require "uri"
 module Clients
   class Techpresso
     RSS_URL  = "https://www.dupple.com/techpresso-archives/rss.xml"
-    TIMEOUTS = { connect_timeout: 5, read_timeout: 10, write_timeout: 5 }.freeze
+    TIMEOUTS = { connect_timeout: 8, read_timeout: 12, write_timeout: 8 }.freeze
 
     def call(limit: 10)
       edition = latest_edition_entry!
@@ -29,12 +29,50 @@ module Clients
       { edition_url: nil, published_at: nil, items: [] }
     end
 
-    private
+    # --- client básico com timeouts ---
+    def httpx_client
+      HTTPX.with(timeout: TIMEOUTS)
+    end
+
+    # --- GET com retries/backoff e tratamento de ErrorResponse ---
+    def safe_get!(url, headers:)
+      max_attempts = 3
+      attempt = 0
+      last_err = nil
+
+      while attempt < max_attempts
+        attempt += 1
+        begin
+          res = httpx_client.get(url, headers: headers)
+
+          if res.is_a?(HTTPX::ErrorResponse)
+            # Resposta de erro HTTPX (ex.: DNS, timeout, etc.)
+            err = res.error
+            raise "#{URI(url).host} GET error: #{err.class}: #{err.message}"
+          end
+
+          unless res.status == 200
+            raise "GET #{url} returned #{res.status}"
+          end
+
+          return res.to_s
+        rescue HTTPX::Error => e
+          last_err = e
+          sleep(0.5 * attempt) if attempt < max_attempts
+          next
+        rescue => e
+          last_err = e
+          sleep(0.5 * attempt) if attempt < max_attempts
+          next
+        end
+      end
+
+      raise(last_err || "GET #{url} failed after #{max_attempts} attempts")
+    end
 
     def latest_edition_entry!
-      res = HTTPX.with(timeout: TIMEOUTS).get(RSS_URL, headers: headers)
-      raise "RSS GET #{res.status}" unless res.status == 200
-      feed  = Feedjira.parse(res.to_s)
+      body = safe_get!(RSS_URL, headers: headers)
+      feed = Feedjira.parse(body)
       entry = feed.entries.first or raise "RSS vazio"
       {
         title:        entry.title&.strip,
@@ -44,13 +82,14 @@ module Clients
     end
 
     def get_html!(url)
-      res = HTTPX.with(timeout: TIMEOUTS).get(url, headers: headers)
-      raise "Edition GET #{res.status} url=#{url}" unless res.status == 200
-      res.to_s
+      safe_get!(url, headers: headers)
     end
 
     def headers
-      { "User-Agent" => "RailsTechPodcastBot/1.0 (+https://example.com)" }
+      {
+        "User-Agent" => "RailsTechPodcastBot/1.0 (+https://example.com)",
+        "Accept"     => "text/html,application/rss+xml,application/xml;q=0.9,*/*;q=0.8"
+      }
     end
 
     # --- parser: H2 + LIs diretos (ignora UL, P etc.) ---
@@ -58,15 +97,14 @@ module Clients
       doc  = Nokogiri::HTML(html)
       root = doc.at_css("article, main, .content, .post-content, .entry-content") || doc
 
-      # usamos um hash por URL normalizada para juntar bullets da mesma notícia
       sections_by_url = {}
       section_order   = 0
 
       root.css("h2").each do |h2|
         section_title = extract_h2_title_text(h2)
-        raw_link      = h2.at_css("a[href]").[]("href")
+        raw_link      = h2.at_css("a[href]")&.[]("href")
         absolute_url  = absolutize_href(raw_link, edition_url)
-        next unless absolute_url # sem link no H2, pula
+        next unless absolute_url
 
         section_order += 1
         bullets = []
@@ -88,15 +126,13 @@ module Clients
         entry = sections_by_url[key]
 
         if entry
-          # Mescla bullets sem duplicar
           entry[:bullets] |= bullets
-          # Mantém a menor posição (primeira aparição)
           entry[:extra][:section_position] = [entry[:extra][:section_position], section_order].min
         else
           sections_by_url[key] = {
             source:        "techpresso",
             section_title: section_title,
-            url:           absolute_url,      # único campo de link
+            url:           absolute_url,  # único campo de link
             bullets:       bullets.uniq,
             published_at:  published_at,
             extra: {
@@ -108,7 +144,6 @@ module Clients
         end
       end
 
-      # retorna ordenado pela posição em que a seção aparece na página
       sections_by_url.values.sort_by { |h| h[:extra][:section_position] }
     end
 

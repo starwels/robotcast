@@ -42,7 +42,6 @@ ActiveRecord::Schema[8.0].define(version: 2025_09_12_020446) do
   create_table "items", force: :cascade do |t|
     t.bigint "edition_id", null: false
     t.string "section_title", null: false
-    t.text "section_link", null: false
     t.text "url", null: false
     t.integer "section_position", null: false
     t.jsonb "bullets", default: [], null: false
@@ -51,6 +50,7 @@ ActiveRecord::Schema[8.0].define(version: 2025_09_12_020446) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.index ["bullets"], name: "index_items_on_bullets", using: :gin
+    t.index ["edition_id", "url"], name: "index_items_on_edition_id_and_url", unique: true
     t.index ["edition_id"], name: "index_items_on_edition_id"
     t.index ["published_at"], name: "index_items_on_published_at"
     t.index ["section_position"], name: "index_items_on_section_position"
