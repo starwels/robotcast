@@ -96,6 +96,5 @@ USER 1000:1000
 # Expose Cloud Run port
 EXPOSE 8080
 
-# Start the web server.
-# Ensure your config/puma.rb listens to ENV['PORT'] or pass -p $PORT here.
-CMD ["bash", "-lc", "bundle exec puma -C config/puma.rb -p ${PORT}"]
+# Start the web server. Bind explicitly to 0.0.0.0 and use the Cloud Run port.
+CMD ["bash", "-lc", "bundle exec puma -C config/puma.rb -b tcp://0.0.0.0:${PORT:-8080}"]
