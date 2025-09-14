@@ -63,10 +63,6 @@ RUN bundle install --jobs 4 --retry 3 && \
     rm -rf ~/.bundle/ "${BUNDLE_PATH}"/ruby/*/cache "${BUNDLE_PATH}"/ruby/*/bundler/gems/*/.git && \
     bundle exec bootsnap precompile --gemfile
 
-# JS deps (if present)
-COPY package.json yarn.lock* ./
-RUN if [ -f package.json ]; then yarn install --frozen-lockfile || true; fi
-
 # App code
 COPY . .
 
