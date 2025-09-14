@@ -165,7 +165,6 @@ GEM
       multi_json (~> 1.11)
       os (>= 0.9, < 2.0)
       signet (>= 0.16, < 2.a)
-    guess_html_encoding (0.0.11)
     http-2 (1.1.1)
     httpx (1.6.0)
       http-2 (>= 1.0.0)
@@ -355,13 +354,7 @@ GEM
       rubocop-performance (>= 1.24)
       rubocop-rails (>= 2.30)
     ruby-progressbar (1.13.0)
-    ruby-readability (0.7.2)
-      guess_html_encoding (>= 0.0.4)
-      nokogiri (>= 1.6.0)
     rubyzip (3.1.0)
-    sanitize (7.0.0)
-      crass (~> 1.0.2)
-      nokogiri (>= 1.16.8)
     sax-machine (1.3.2)
     securerandom (0.4.1)
     selenium-webdriver (4.35.0)
@@ -472,8 +465,6 @@ DEPENDENCIES
   puma (>= 5.0)
   rails (~> 8.0.2, >= 8.0.2.1)
   rubocop-rails-omakase
-  ruby-readability
-  sanitize
   selenium-webdriver
   solid_cable
   solid_cache

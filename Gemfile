@@ -45,8 +45,6 @@ gem "thruster", require: false
 gem "httpx"
 gem "feedjira"
 gem "nokogiri"
-gem "ruby-readability"
-gem "sanitize"
 gem "openai", "~> 0.23.1"
 gem "google-cloud-storage", "~> 1.57"
 
