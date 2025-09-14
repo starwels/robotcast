@@ -46,10 +46,6 @@ module Ai
         max_output_tokens: 10000
       )
 
-      puts "##########################"
-      puts response
-      puts "##########################"
-
       if incomplete_due_to_max_tokens?(response) || truncated?(response)
         response = @client.responses.create(
           model: @model,
