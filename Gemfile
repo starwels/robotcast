@@ -48,6 +48,7 @@ gem "nokogiri"
 gem "ruby-readability"
 gem "sanitize"
 gem "openai", "~> 0.23.1"
+gem "google-cloud-storage", "~> 1.57"
 
 group :development, :test do
   gem "dotenv"
