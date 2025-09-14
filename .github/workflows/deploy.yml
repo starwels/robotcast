@@ -37,7 +37,9 @@ jobs:
       - name: Build & push image
         run: |
           IMAGE="${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPO}/robotcast:${GITHUB_SHA::7}"
-          gcloud builds submit --tag "$IMAGE"
+          gcloud builds submit --tag "$IMAGE" \
+          --gcs-source-staging-dir="gs://robotcast_cloudbuild/source" \
+          --gcs-log-dir="gs://robotcast_cloudbuild/logs"
           echo "IMAGE=$IMAGE" >> $GITHUB_ENV
 
       - name: Deploy to Cloud Run
