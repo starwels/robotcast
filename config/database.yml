@@ -84,6 +84,8 @@ production:
     database: robotcast_production
     username: robotcast
     password: <%= ENV["ROBOTCAST_DATABASE_PASSWORD"] %>
+    url: <%= ENV["DATABASE_URL"] %>
+    pool: <%= ENV.fetch("RAILS_MAX_THREADS") { 5 } %>
   cache:
     <<: *primary_production
     database: robotcast_production_cache
