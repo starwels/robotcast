@@ -8,8 +8,9 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     permissions:
-      contents: 'read'
-      id-token: 'write'   # needed for Workload Identity
+      contents: read
+      id-token: write   # OIDC for Workload Identity
+
     env:
       PROJECT_ID: robotcast
       REGION: us-central1
@@ -20,36 +21,35 @@ jobs:
       - uses: actions/checkout@v4
 
       - id: auth
-        name: Auth to Google Cloud
+        name: Auth to Google Cloud (WIF)
         uses: google-github-actions/auth@v2
         with:
           workload_identity_provider: "projects/669680487712/locations/global/workloadIdentityPools/gh-pool/providers/gh-provider"
-          service_account: "robotcast-deployer@${{ env.PROJECT_ID }}.iam.gserviceaccount.com"
+          service_account: "robotcast-deployer@robotcast.iam.gserviceaccount.com"
 
       - name: Set up gcloud
         uses: google-github-actions/setup-gcloud@v2
 
-      - name: Configure gcloud
+      - name: Configure Docker for Artifact Registry
         run: |
-          gcloud config set project $PROJECT_ID
+          gcloud config set project "$PROJECT_ID"
           gcloud auth configure-docker ${REGION}-docker.pkg.dev --quiet
 
-      - name: Build & push image
+      - name: Build & push image (local Docker, not Cloud Build)
         run: |
           IMAGE="${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPO}/robotcast:${GITHUB_SHA::7}"
-          gcloud builds submit --tag "$IMAGE" \
-          --gcs-source-staging-dir="gs://robotcast_cloudbuild/source" \
-          --gcs-log-dir="gs://robotcast_cloudbuild/logs"
           echo "IMAGE=$IMAGE" >> $GITHUB_ENV
+          docker build -t "$IMAGE" .
+          docker push "$IMAGE"
 
       - name: Deploy to Cloud Run
         run: |
-          gcloud run deploy $SERVICE \
+          gcloud run deploy "$SERVICE" \
             --image "$IMAGE" \
-            --region $REGION \
+            --region "$REGION" \
             --platform managed \
             --allow-unauthenticated \
             --memory 1Gi \
             --cpu 1 \
             --max-instances 3 \
-            --set-env-vars RAILS_ENV=production
+            --set-env-vars RAILS_ENV=production,PORT=8080
