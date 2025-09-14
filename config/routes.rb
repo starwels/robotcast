@@ -11,4 +11,6 @@ Rails.application.routes.draw do
 
   # Defines the root path route ("/")
   # root "posts#index"
+
+  get "/feed/robotcast.xml", to: "feeds#robotcast", defaults: { format: :xml }
 end
