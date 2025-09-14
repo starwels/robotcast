@@ -11,7 +11,7 @@ jobs:
       contents: 'read'
       id-token: 'write'   # needed for Workload Identity
     env:
-      PROJECT_ID: <PROJECT_ID>
+      PROJECT_ID: robotcast
       REGION: us-central1
       REPO: app-images
       SERVICE: robotcast
