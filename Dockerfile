@@ -73,10 +73,8 @@ COPY . .
 # Precompile bootsnap for app code
 RUN bundle exec bootsnap precompile app/ lib/
 
-# Precompile assets without requiring real master key
-# (SECRET_KEY_BASE_DUMMY is enough for asset compilation)
-ENV SECRET_KEY_BASE_DUMMY=1
-RUN ./bin/rails assets:precompile
+# Precompile assets without persisting any secret in an image layer
+RUN SECRET_KEY_BASE=dummy ./bin/rails assets:precompile
 
 # -------------------
 # Final runtime image
