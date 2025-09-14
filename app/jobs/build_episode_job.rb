@@ -50,16 +50,32 @@ class BuildEpisodeJob < ApplicationJob
         episode_date: ed.published_at
       )
 
+      slug =  "robotcast-#{ed.published_at.to_date}"
+
       result = assembler.assemble(
         files:       files,
-        title_slug:  "robotcast-#{ed.published_at.to_date}",
+        title_slug:  slug,
         gap_seconds: gap_seconds,
         fast_copy:   false,
         bitrate_k:   assemble_bitrate_k
       )
 
-      Rails.logger.info("[Robotcast] Saving audio path")
-      episode.update!(audio_path: result[:out_path])
+      Rails.logger.info("[Robotcast] Updating Episode with audio file")
+
+      episode.audio.attach(
+        io: File.open(result[:out_path]),
+        filename: "#{slug}.mp3",
+        content_type: "audio/mpeg"
+      )
+
+      # Força atualização dos metadados (bytes/mime/duração)
+      episode.refresh_audio_metadata
+
+      # Se você ainda persiste audio_url no banco (opcional):
+      episode.update!(
+        audio_url: episode.audio_public_url,
+        published_at: episode.published_at || Time.current
+      )
 
       Rails.logger.info("[Robotcast] BuildEpisodeJob done edition=#{ed.id} episode=#{episode.id} audio=#{episode.audio_path} duration=#{result[:duration_s]}s")
       episode
