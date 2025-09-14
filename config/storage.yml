@@ -6,7 +6,15 @@ local:
   service: Disk
   root: <%= Rails.root.join("storage") %>
 
-# Use bin/rails credentials:edit to set the AWS secrets (as aws:access_key_id|secret_access_key)
+# --- GCS (Cloud Storage) ---
+# Se for usar GCS no Cloud Run com Workload Identity, você pode omitir `credentials`
+# e deixar o Rails usar as credenciais padrão do ambiente.
+google:
+  service: GCS
+  project: <%= ENV.fetch("GOOGLE_CLOUD_PROJECT", "robotcast") %>
+  bucket: your_own_bucket-<%= Rails.env %>
+
+# --- Azure/S3 exemplos (mantidos comentados) ---
 # amazon:
 #   service: S3
 #   access_key_id: <%= Rails.application.credentials.dig(:aws, :access_key_id) %>
@@ -14,13 +22,6 @@ local:
 #   region: us-east-1
 #   bucket: your_own_bucket-<%= Rails.env %>
 
-# Remember not to checkin your GCS keyfile to a repository
-google:
-  service: GCS
-  project: <%= ENV.fetch("GOOGLE_CLOUD_PROJECT", "robotcast") %>
-  bucket: robotcast-<%= Rails.env %>
-
-# Use bin/rails credentials:edit to set the Azure Storage secret (as azure_storage:storage_access_key)
 # microsoft:
 #   service: AzureStorage
 #   storage_account_name: your_account_name
@@ -30,4 +31,4 @@ google:
 # mirror:
 #   service: Mirror
 #   primary: local
-#   mirrors: [ amazon, google, microsoft ]
+  #   mirrors: [amazon, google, microsoft]
