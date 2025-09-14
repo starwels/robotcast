@@ -44,12 +44,13 @@ jobs:
 
       - name: Deploy to Cloud Run
         run: |
-          gcloud run deploy "$SERVICE" \
+          gcloud run deploy $SERVICE \
             --image "$IMAGE" \
-            --region "$REGION" \
+            --region $REGION \
             --platform managed \
             --allow-unauthenticated \
+            --service-account "robotcast-deployer@${PROJECT_ID}.iam.gserviceaccount.com" \
             --memory 1Gi \
             --cpu 1 \
             --max-instances 3 \
-            --set-env-vars RAILS_ENV=production,PORT=8080
+            --set-env-vars RAILS_ENV=production

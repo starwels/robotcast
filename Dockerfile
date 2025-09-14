@@ -36,8 +36,7 @@ ENV RAILS_ENV="production" \
     BUNDLE_PATH="/usr/local/bundle" \
     BUNDLE_WITHOUT="development test" \
     RAILS_LOG_TO_STDOUT="1" \
-    RAILS_SERVE_STATIC_FILES="true" \
-    PORT="8080"
+    RAILS_SERVE_STATIC_FILES="true"
 
 # -------------------
 # Build stage
