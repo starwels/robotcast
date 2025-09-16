@@ -68,12 +68,9 @@ class BuildEpisodeJob < ApplicationJob
         content_type: "audio/mpeg"
       )
 
-      # Força atualização dos metadados (bytes/mime/duração)
-      episode.refresh_audio_metadata
-
       # Se você ainda persiste audio_url no banco (opcional):
       episode.update!(
-        audio_url: episode.audio_public_url,
+        # audio_url: episode.audio_public_url,
         published_at: episode.published_at || Time.current
       )
 

@@ -5,6 +5,7 @@ require "uri"
 module Ai
   class GenerateScript
     DEFAULT_MODEL = "gpt-4.1"
+    # gpt-4.1
 
     def initialize(model: DEFAULT_MODEL, client: nil)
       @model  = model
