@@ -45,7 +45,7 @@ gem "thruster", require: false
 gem "httpx"
 gem "feedjira"
 gem "nokogiri"
-gem "openai", "~> 0.23.1"
+gem "openai", "~> 0.28.0"
 gem "google-cloud-storage", "~> 1.57"
 
 group :development, :test do
