@@ -18,7 +18,7 @@ jobs:
       SERVICE: robotcast
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - id: auth
         name: Auth to Google Cloud (WIF)
